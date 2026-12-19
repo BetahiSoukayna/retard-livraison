@@ -31,7 +31,7 @@ configs:
 #   v2 : data/train = D2 (publié dans DVC), config C1       <- scénario A
 #   v3 : data/train = D2, config C2 (profondeur 5 -> 8)     <- scénario B
 train:
-  config: C1
+  config: C2
   class_weight: balanced     # 7 % de retards : chaque retard pèse ~13x plus
 
 # RÈGLE DE PROMOTION — fixée AVANT les expériences (validée le 19/12/2026).
