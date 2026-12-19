@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: livraison
+  labels:
+    # Pod Security Standards : refuse les pods privilégiés / root dans ce namespace
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted

@@ -1,0 +1,14 @@
+# Alertmanager reçoit les alertes de Prometheus et les route (mail, Slack...).
+# Ici un récepteur vide : les alertes sont visibles sur http://localhost:9093.
+# Exemple Slack (URL du webhook à mettre dans un secret, pas dans Git) :
+#   receivers:
+#     - name: equipe-logistique
+#       slack_configs:
+#         - api_url_file: /etc/alertmanager/slack_url
+#           channel: "#logistique-alertes"
+route:
+  receiver: console
+  group_wait: 5s
+  repeat_interval: 1h
+receivers:
+  - name: console

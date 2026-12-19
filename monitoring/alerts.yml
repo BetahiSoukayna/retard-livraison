@@ -1,0 +1,24 @@
+groups:
+  - name: retard-api
+    rules:
+      # Exigence du projet : alerte dès 5 entrées rejetées en 1 minute.
+      # increase(...[1m]) = nombre de requêtes /predict refusées (4xx) sur la dernière minute.
+      # Causes probables : formulaire mal rempli (poids en kg au lieu de g), client
+      # d'intégration mal configuré, nouvelle catégorie produit inconnue du modèle,
+      # ou tentative d'abus de l'API.
+      - alert: TropDEntreesRejetees
+        expr: sum(increase(rejected_inputs_total[1m])) >= 5
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} entrées rejetées en 1 minute"
+          description: >-
+            L'API a refusé au moins 5 requêtes /predict sur la dernière minute.
+            Le panneau « Erreurs de saisie par cause » de Grafana indique le champ fautif.
+
+      - alert: ApiIndisponible
+        expr: up{job="retard-api"} == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "L'API de prédiction des retards ne répond plus à Prometheus"

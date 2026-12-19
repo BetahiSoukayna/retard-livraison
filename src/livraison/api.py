@@ -92,6 +92,9 @@ def load_model(directory: Path | None = None) -> None:
         state.model, state.card = None, None
         return
     state.model = joblib.load(directory / "model.joblib")
+    # Entraîné avec n_jobs=-1 (tous les cœurs). Pour UNE commande à la fois, répartir
+    # 100 arbres sur plusieurs cœurs coûte plus cher que le calcul : 1 cœur suffit.
+    state.model.named_steps["clf"].n_jobs = 1
     state.card = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
     MODEL_INFO.labels(model_version=state.card["model_version"]).set(1)
     logger.info("Modèle %s chargé", state.card["model_version"])

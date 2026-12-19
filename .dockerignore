@@ -1,0 +1,28 @@
+# Tout ce qui n'est pas nécessaire à l'image : build plus rapide, image plus petite,
+# et pas de fuite de secrets (.env, .dvc/config.local...).
+.venv/
+.git/
+.github/
+.dvc/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+data/
+mlruns/
+mlflow.db
+models/v*/
+models/registry.json
+scripts/
+*.zip
+reports/
+tests/
+docs/
+infra/
+monitoring/
+k8s/
+*.md
+.env
+.env.*

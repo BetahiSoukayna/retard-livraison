@@ -1,0 +1,12 @@
+# Dépendances d'EXÉCUTION (image Docker). Versions figées = builds reproductibles.
+# scikit-learn doit être la MÊME version à l'entraînement et en production :
+# un modèle joblib n'est pas garanti compatible d'une version à l'autre.
+scikit-learn==1.5.2
+pandas==2.2.3
+numpy==2.1.3
+joblib==1.4.2
+pyyaml==6.0.2
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+pydantic==2.10.3
+prometheus-client==0.21.1

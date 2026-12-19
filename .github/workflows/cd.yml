@@ -1,0 +1,204 @@
+# =============================================================================
+# CD + entraînement continu : à chaque push sur main (= après fusion d'une PR).
+# AUCUN geste manuel entre la fusion et le déploiement.
+#
+#   changes  -> quels fichiers ont changé ? (filtre de chemins)
+#   tests    -> on RE-teste le code fusionné (le PDF : construire "après validation")
+#   retrain  -> SEULEMENT si données / paramètres / code ML ont changé :
+#               dvc pull -> validate -> train -> règle de promotion
+#               refus (code 2) = ÉCHEC CONTRÔLÉ : le workflow s'arrête, rien n'est déployé
+#   build    -> image taguée par le SHA du commit, testée, poussée sur GHCR
+#   deploy   -> k3s : image référencée par son DIGEST, rollout, smoke test,
+#               retour arrière automatique si le rollout échoue, traçabilité
+#
+# Un commit qui ne touche que le README ou docs/ ne déclenche RIEN (paths-ignore).
+# =============================================================================
+name: CD
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "LICENSE"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write # pousser l'image sur ghcr.io
+
+concurrency:
+  group: cd-main
+  cancel-in-progress: false # ne jamais interrompre un déploiement en cours
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/retard-livraison-api
+  MODELS_S3: s3://${{ vars.DVC_BUCKET }}/registry
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      pipeline: ${{ steps.filter.outputs.pipeline }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            pipeline:
+              - "data/*.dvc"
+              - "dvc.yaml"
+              - "params.yaml"
+              - "requirements-pipeline.txt"
+              - "src/livraison/build.py"
+              - "src/livraison/datasets.py"
+              - "src/livraison/features.py"
+              - "src/livraison/train.py"
+              - "src/livraison/promotion.py"
+              - "src/livraison/validate_data.py"
+
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: |
+          pip install -r requirements-dev.txt && pip install --no-deps -e .
+          python -m playwright install --with-deps chromium
+      - run: ruff check src tests scripts
+      - run: pytest -v
+
+  retrain:
+    needs: [changes, tests]
+    if: needs.changes.outputs.pipeline == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: ${{ vars.AWS_REGION }}
+      MLFLOW_TRACKING_URI: ${{ vars.MLFLOW_TRACKING_URI }}
+      MLFLOW_TRACKING_USERNAME: ${{ secrets.MLFLOW_USERNAME }}
+      MLFLOW_TRACKING_PASSWORD: ${{ secrets.MLFLOW_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-pipeline.txt
+      - run: pip install -r requirements-pipeline.txt && pip install --no-deps -e .
+      - name: Récupérer les données versionnées (DVC -> S3)
+        run: |
+          dvc remote add --local -f s3 "s3://${{ vars.DVC_BUCKET }}/dvc"
+          dvc pull -r s3
+      - name: Récupérer le registre de modèles (version en ligne = référence)
+        run: aws s3 sync "$MODELS_S3" models/ --only-show-errors
+      - name: Pipeline validate -> train -> promotion
+        id: train
+        run: |
+          set +e
+          dvc repro --force
+          code=$?
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          c = json.load(open("reports/last_candidate.json", encoding="utf-8"))
+          p = c["promotion"]
+          print(f"## Candidat {c['dataset_version']} + {c['config']}")
+          print(f"PR-AUC **{c['metrics']['pr_auc']}** · F1 **{c['metrics']['f1_late']}** · MLflow `{c['mlflow_run_id']}`")
+          for r in p["reasons"]:
+              print(f"- {r}")
+          print(f"\n**{'PROMU : ' + c['model_version'] if p['promote'] else 'REFUSÉ : la version en ligne est conservée'}**")
+          EOF
+          exit $code
+      - name: Publier le registre (aussi en cas de refus, pour garder la trace)
+        if: always() && steps.train.outcome != 'skipped'
+        run: aws s3 sync models/ "$MODELS_S3" --only-show-errors
+
+  build:
+    needs: [tests, retrain]
+    # retrain "skipped" (rien à réentraîner) est normal ; "failure" (refus) bloque tout.
+    if: always() && needs.tests.result == 'success' && (needs.retrain.result == 'success' || needs.retrain.result == 'skipped')
+    runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+      model_version: ${{ steps.model.outputs.version }}
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Récupérer le modèle EN LIGNE depuis le registre
+        id: model
+        run: |
+          aws s3 sync "$MODELS_S3/production" models/production --only-show-errors
+          v=$(python3 -c "import json;print(json.load(open('models/production/metadata.json'))['model_version'])")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Modèle embarqué : $v"
+      - name: Construire l'image (tag = SHA du commit, unique)
+        run: docker build --build-arg GIT_COMMIT=${{ github.sha }} -t "$IMAGE:${{ github.sha }}" .
+      - name: Tester l'image avant de la publier
+        run: |
+          docker run -d --name api -p 8000:8000 --read-only --tmpfs /tmp --cap-drop ALL "$IMAGE:${{ github.sha }}"
+          python3 scripts/smoke_test.py http://localhost:8000 --expect-version "${{ steps.model.outputs.version }}"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Pousser l'image et relever son digest
+        id: push
+        run: |
+          docker push "$IMAGE:${{ github.sha }}"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${{ github.sha }}" | cut -d@ -f2)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Image : $IMAGE:${{ github.sha }} @ $digest"
+
+  deploy:
+    needs: build
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+      url: http://app.${{ vars.VM_HOST }}.nip.io
+    steps:
+      - uses: actions/checkout@v4
+      - name: Préparer la clé SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.VM_SSH_KEY }}" > ~/.ssh/id && chmod 600 ~/.ssh/id
+          ssh-keyscan -H "${{ vars.VM_HOST }}" >> ~/.ssh/known_hosts
+      - name: Déployer sur k3s (image référencée par digest)
+        run: |
+          REF="$IMAGE@${{ needs.build.outputs.digest }}"
+          scp -i ~/.ssh/id -r k8s monitoring scripts/deploy.sh ubuntu@${{ vars.VM_HOST }}:/tmp/
+          ssh -i ~/.ssh/id ubuntu@${{ vars.VM_HOST }} \
+            "sudo bash /tmp/deploy.sh '$REF' '${{ vars.VM_HOST }}' '${{ github.sha }}'"
+      - name: Smoke test public (health + predict + version)
+        run: |
+          python3 scripts/smoke_test.py "http://app.${{ vars.VM_HOST }}.nip.io" \
+            --expect-version "${{ needs.build.outputs.model_version }}" --retries 40
+      - name: Traçabilité commit -> run -> image -> pod
+        run: |
+          POD_IMAGE=$(ssh -i ~/.ssh/id ubuntu@${{ vars.VM_HOST }} \
+            "sudo k3s kubectl -n livraison get pods -l app=retard-api -o jsonpath='{.items[0].status.containerStatuses[0].imageID}'")
+          {
+            echo "## Traçabilité"
+            echo "| Élément | Valeur |"
+            echo "|---|---|"
+            echo "| Commit | \`${{ github.sha }}\` |"
+            echo "| Run GitHub Actions | ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} |"
+            echo "| Digest poussé sur GHCR | \`${{ needs.build.outputs.digest }}\` |"
+            echo "| Image du pod en cours | \`$POD_IMAGE\` |"
+            echo "| Modèle servi | ${{ needs.build.outputs.model_version }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$POD_IMAGE" in
+            *"${{ needs.build.outputs.digest }}") echo "OK : le pod exécute exactement l'image construite par ce run." ;;
+            *) echo "ERREUR : digest du pod différent de l'image construite" && exit 1 ;;
+          esac

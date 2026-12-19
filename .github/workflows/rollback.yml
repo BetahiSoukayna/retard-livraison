@@ -1,0 +1,42 @@
+# =============================================================================
+# Retour à une version précédente, en un clic (Actions > Rollback > Run workflow).
+#   - champ vide        : `kubectl rollout undo` (revient à la révision précédente)
+#   - SHA d'un commit   : redéploie l'image ghcr.io/...:<sha> déjà construite
+# Les images étant immuables et taguées par commit, aucune reconstruction n'est
+# nécessaire : le retour arrière prend quelques secondes.
+# =============================================================================
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "SHA du commit à redéployer (vide = révision précédente)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clé SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.VM_SSH_KEY }}" > ~/.ssh/id && chmod 600 ~/.ssh/id
+          ssh-keyscan -H "${{ vars.VM_HOST }}" >> ~/.ssh/known_hosts
+      - name: Retour arrière
+        run: |
+          K="sudo k3s kubectl -n livraison"
+          if [ -z "${{ inputs.sha }}" ]; then
+            CMD="$K rollout undo deployment/retard-api"
+          else
+            CMD="$K set image deployment/retard-api api=ghcr.io/${{ github.repository_owner }}/retard-livraison-api:${{ inputs.sha }}"
+          fi
+          ssh -i ~/.ssh/id ubuntu@${{ vars.VM_HOST }} "$CMD && $K rollout status deployment/retard-api --timeout=180s && $K rollout history deployment/retard-api"
+      - name: Vérification
+        run: python3 scripts/smoke_test.py "http://app.${{ vars.VM_HOST }}.nip.io" --retries 40

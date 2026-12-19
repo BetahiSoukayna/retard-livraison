@@ -1,0 +1,86 @@
+# =============================================================================
+# API de prédiction : Deployment + Service + Ingress (accès externe).
+# Les marqueurs __IMAGE__ et __HOST__ sont remplacés par scripts/deploy.sh :
+#   __IMAGE__ = ghcr.io/<owner>/retard-livraison-api@sha256:...  (digest = immuable)
+#   __HOST__  = IP publique de la VM (URL http://app.<IP>.nip.io, sans acheter de domaine)
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: retard-api
+  namespace: livraison
+  labels: {app: retard-api}
+spec:
+  replicas: 2 # 2 pods : si l'un est supprimé, l'autre continue de servir
+  revisionHistoryLimit: 10 # historique conservé pour `kubectl rollout undo`
+  selector:
+    matchLabels: {app: retard-api}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1} # zéro interruption pendant une mise à jour
+  template:
+    metadata:
+      labels: {app: retard-api}
+    spec:
+      # Référence au secret d'accès au registre privé (créé une fois, voir secrets.example.yaml)
+      imagePullSecrets: [{name: ghcr-pull}]
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: __IMAGE__
+          ports: [{name: http, containerPort: 8000}]
+          # Le modèle (~1 Mo) est chargé au démarrage : 384 Mi laisse une marge
+          # confortable au-dessus des ~130 Mi mesurés (reports/measures.json).
+          resources:
+            requests: {cpu: 100m, memory: 192Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+          # startup : laisse le temps de charger le modèle avant les autres sondes
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          # readiness : le pod ne reçoit du trafic que s'il a un modèle chargé
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            failureThreshold: 2
+          # liveness : redémarre le conteneur s'il ne répond plus
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 15
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: retard-api
+  namespace: livraison
+  labels: {app: retard-api}
+spec:
+  selector: {app: retard-api}
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: retard-api
+  namespace: livraison
+spec:
+  ingressClassName: traefik # Traefik est fourni par k3s, écoute sur le port 80 de la VM
+  rules:
+    - host: app.__HOST__.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: retard-api, port: {name: http}}}

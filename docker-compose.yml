@@ -1,0 +1,58 @@
+# Environnement local complet : API + Prometheus + Alertmanager + Grafana (+ MLflow).
+#   docker compose up -d --build
+#   API        http://localhost:8001      Prometheus   http://localhost:9091
+#   Grafana    http://localhost:3001      Alertmanager http://localhost:9094
+#   MLflow     http://localhost:5001  (profil "mlops" : docker compose --profile mlops up -d)
+# Ports décalés (+1) pour cohabiter avec le projet maintenance-predictive.
+name: retard-livraison
+services:
+  api:
+    build:
+      context: .
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-local-dev}
+    image: retard-livraison-api:${GIT_COMMIT:-local-dev}
+    ports: ["8001:8000"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.0.1
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports: ["9091:9090"]
+    depends_on: [api]
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports: ["9094:9093"]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    environment:
+      # Démo locale uniquement : accès anonyme en lecture. Ne pas faire en production.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-moi}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/retard-api.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3001:3000"]
+    depends_on: [prometheus]
+
+  mlflow:
+    profiles: [mlops]
+    image: ghcr.io/mlflow/mlflow:v2.19.0
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////mlflow/mlflow.db --artifacts-destination /mlflow/artifacts
+    volumes: [mlflow-data:/mlflow]
+    ports: ["5001:5000"]
+
+volumes:
+  mlflow-data:

@@ -1,0 +1,7 @@
+# Copiez ce fichier en terraform.tfvars (ignoré par Git) et remplissez-le.
+# Aucun secret ici : les identifiants AWS viennent de `aws configure`.
+region          = "eu-west-3"
+instance_type   = "t3.medium"
+ssh_public_key  = "ssh-ed25519 AAAA... vous@pc"
+admin_cidr      = "196.0.0.1/32"   # votre IP : curl https://checkip.amazonaws.com
+dvc_bucket_name = "retard-livraison-vos-initiales-2027"

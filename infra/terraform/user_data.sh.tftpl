@@ -1,0 +1,19 @@
+#!/bin/bash
+# Exécuté UNE fois par cloud-init au premier démarrage de la VM.
+# Journal : /var/log/cloud-init-output.log
+set -euxo pipefail
+
+# Swap de 2 Go : filet de sécurité (évite qu'un pic mémoire tue un pod).
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+# htpasswd sert à créer le secret d'accès à MLflow / Prometheus
+apt-get update -y && apt-get install -y apache2-utils
+
+# k3s : Kubernetes certifié CNCF en un seul binaire, idéal pour 1 nœud.
+# Fournit Traefik (Ingress sur le port 80) et le stockage local-path (volume MLflow).
+curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--write-kubeconfig-mode 600" sh -
+
+until k3s kubectl get nodes | grep -q " Ready"; do sleep 5; done
+k3s kubectl create namespace livraison --dry-run=client -o yaml | k3s kubectl apply -f -
+echo "k3s prêt" > /var/log/k3s-ready
