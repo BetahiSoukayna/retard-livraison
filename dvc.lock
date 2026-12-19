@@ -10,8 +10,8 @@ stages:
       nfiles: 2
     - path: data/train
       hash: md5
-      md5: 2ec937f6faceaead64d94019cdf3a72b.dir
-      size: 3625416
+      md5: 855c7c51959770a3ee3af241f0c3ec70.dir
+      size: 8042336
       nfiles: 2
     - path: src/livraison/validate_data.py
       hash: md5
@@ -57,7 +57,7 @@ stages:
     outs:
     - path: reports/data_checks.json
       hash: md5
-      md5: a339d8a87ddd08965723d3c50cb10b9c
+      md5: 769a034af590e5af339258eb0b899a7f
       size: 3590
   train:
     cmd: python -m livraison.train
@@ -69,12 +69,12 @@ stages:
       nfiles: 2
     - path: data/train
       hash: md5
-      md5: 2ec937f6faceaead64d94019cdf3a72b.dir
-      size: 3625416
+      md5: 855c7c51959770a3ee3af241f0c3ec70.dir
+      size: 8042336
       nfiles: 2
     - path: reports/data_checks.json
       hash: md5
-      md5: a339d8a87ddd08965723d3c50cb10b9c
+      md5: 769a034af590e5af339258eb0b899a7f
       size: 3590
     - path: src/livraison/features.py
       hash: md5
@@ -111,10 +111,10 @@ stages:
     outs:
     - path: models
       hash: md5
-      md5: 9348a9428745841b836d921b6bf39215.dir
-      size: 392266
-      nfiles: 5
+      md5: 0db0b46faf9d335b443a3a44e0a0c954.dir
+      size: 615227
+      nfiles: 7
     - path: reports/metrics.json
       hash: md5
-      md5: 13a024d328abd30adee558316cd6ec82
-      size: 188
+      md5: 281ba18c2e0c3cfd7cd43487d0843f2a
+      size: 191
