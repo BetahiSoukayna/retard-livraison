@@ -73,7 +73,9 @@ def write(df: pd.DataFrame, directory: Path, version: str) -> None:
 def params() -> dict:
     p = copy.deepcopy(load_params(ROOT / "params.yaml"))
     p["data_checks"]["min_rows"] = 1000          # jeu synthétique plus petit
+    p["data_checks"]["min_rows_test"] = 1000
     p["data_checks"]["late_rate"] = {"min": 0.02, "max": 0.40}
+    p["train"]["config"] = "C1"                  # indépendant de la config en cours dans params.yaml
     return p
 
 
