@@ -106,15 +106,15 @@ stages:
           min_lift: 1.5
         seed: 42
         train:
-          config: C1
+          config: C2
           class_weight: balanced
     outs:
     - path: models
       hash: md5
-      md5: 0db0b46faf9d335b443a3a44e0a0c954.dir
-      size: 615227
-      nfiles: 7
+      md5: fe61b97a0309a297847e7d2731a0800d.dir
+      size: 2048793
+      nfiles: 9
     - path: reports/metrics.json
       hash: md5
-      md5: 281ba18c2e0c3cfd7cd43487d0843f2a
-      size: 191
+      md5: 97a26a5862bb4bcbc7df127e95a1a438
+      size: 190
