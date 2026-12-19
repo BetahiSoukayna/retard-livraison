@@ -1,0 +1,67 @@
+# =============================================================================
+# CONFIGURATION UNIQUE DU PROJET
+#   - lue par le code d'entraînement et par l'API ;
+#   - suivie par DVC (changer `train` ou `configs` => réentraînement) ;
+#   - montée en ConfigMap dans Kubernetes (section `validation`).
+# =============================================================================
+seed: 42
+
+data:
+  raw_dir: data/raw/olist              # CSV Olist (Kaggle) — suivi par DVC
+  orders_path: data/interim/orders.csv # tables assemblées (une ligne = une commande)
+  test_size: 0.20                      # jeu de TEST fixe, commun à toutes les versions
+  val_size: 0.20                       # part de VALIDATION dans le jeu d'entraînement
+  d1_end: "2018-01-01"                 # D1 = commandes d'entraînement avant cette date
+  d3_noise:                            # D3 = D2 avec étiquettes bruitées (échec contrôlé)
+    flip_late_to_ontime: 0.60          # 60 % des vrais retards ré-étiquetés « à l'heure »
+    flip_ontime_to_late: 0.05          # 5 % des livraisons à l'heure étiquetées « retard »
+
+# Configurations d'entraînement (architecture + hyper-paramètres)
+configs:
+  C1:
+    architecture: RandomForestClassifier
+    params: {n_estimators: 100, max_depth: 5}
+  C2:
+    architecture: RandomForestClassifier
+    params: {n_estimators: 100, max_depth: 8}
+
+# Ce que la prochaine exécution du pipeline doit entraîner.
+# Le JEU DE DONNÉES vient de data/train (référence DVC) ; seule la CONFIG est choisie ici.
+#   v1 : data/train = D1, config C1
+#   v2 : data/train = D2 (publié dans DVC), config C1       <- scénario A
+#   v3 : data/train = D2, config C2 (profondeur 5 -> 8)     <- scénario B
+train:
+  config: C1
+  class_weight: balanced     # 7 % de retards : chaque retard pèse ~13x plus
+
+# RÈGLE DE PROMOTION — fixée AVANT les expériences (validée le 19/12/2026).
+# Mesures sur le MÊME jeu de test fixe. Le candidat est déployé si :
+#   1. PR-AUC(candidat) >= PR-AUC(modèle en ligne)   : les commandes classées les plus
+#      risquées sont au moins aussi souvent de vrais retards (le gestionnaire ne peut
+#      traiter qu'une partie des commandes : le classement est ce qui compte) ;
+#   2. F1(retard, candidat) >= F1(retard, modèle en ligne) : le point de
+#      fonctionnement réel (seuil choisi sur la validation) ne se dégrade pas.
+# Premier modèle (aucun modèle en ligne) : PR-AUC >= min_lift x taux de retard du test.
+promotion:
+  min_lift: 1.5
+
+# Contrôles de qualité des données avant entraînement (étape `validate` du pipeline)
+data_checks:
+  min_rows: 20000
+  late_rate: {min: 0.02, max: 0.20}
+  max_missing_ratio: 0.0
+
+# Validation des entrées de l'API (au-delà : erreur 422 avec message explicatif)
+validation:
+  seller_states: [AC, AL, AM, AP, BA, CE, DF, ES, GO, MA, MG, MS, MT, PA, PB, PE,
+                  PI, PR, RJ, RN, RO, RR, RS, SC, SE, SP, TO]
+  ranges:
+    product_weight_g: {min: 1, max: 50000}
+    product_length_cm: {min: 1, max: 200}
+    product_height_cm: {min: 1, max: 200}
+    product_width_cm: {min: 1, max: 200}
+    price: {min: 0.01, max: 20000}
+    freight_value: {min: 0, max: 1000}
+    distance_km: {min: 0, max: 4500}
+    purchase_month: {min: 1, max: 12}
+    promised_days: {min: 1, max: 180}

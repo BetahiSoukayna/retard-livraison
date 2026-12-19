@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "livraison"
+version = "1.0.0"
+description = "Prédiction des retards de livraison e-commerce (Olist) — projet MLOps pédagogique"
+requires-python = ">=3.11"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+livraison = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+markers = ["e2e: tests de bout en bout (vrai serveur + vrai navigateur)"]
+
+[tool.coverage.run]
+source = ["src/livraison"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"

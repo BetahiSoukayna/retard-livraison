@@ -1,0 +1,45 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+test-results/
+
+# Données : versionnées par DVC (stockage DVC / S3), PAS par Git.
+# Git ne garde que les petits fichiers *.dvc qui contiennent les hash.
+/data/raw/archive.zip
+/data/raw/olist
+/data/interim/
+/data/train
+/data/test
+
+# Modèles : stockés dans MLflow et dans le registre S3 (synchronisé par la CI)
+/models/
+
+# Rapports générés (sauf ceux qu'on veut garder dans Git)
+/reports/*
+!/reports/.gitkeep
+
+# MLflow local
+mlruns/
+mlartifacts/
+mlflow.db
+
+# Terraform
+infra/terraform/.terraform/
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.*
+infra/terraform/terraform.tfvars
+infra/terraform/tfplan
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+.dvc/config.local

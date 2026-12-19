@@ -1,0 +1,44 @@
+# Pipeline d'entraînement continu. `dvc repro` ne relance QUE les étapes dont
+# une dépendance a changé : données (data/train.dvc), code ou paramètres.
+# Changer uniquement le README ne touche aucune dépendance -> rien n'est relancé.
+stages:
+  validate:
+    cmd: python -m livraison.validate_data
+    deps:
+      - data/train
+      - data/test
+      - src/livraison/validate_data.py
+    params:
+      - data_checks
+      - validation.ranges
+    outs:
+      - reports/data_checks.json:
+          cache: false
+
+  train:
+    # Sortie 2 si le candidat est refusé -> `dvc repro` échoue : échec contrôlé,
+    # la version en ligne n'est pas touchée.
+    cmd: python -m livraison.train
+    deps:
+      - reports/data_checks.json
+      - data/train
+      - data/test
+      - src/livraison/train.py
+      - src/livraison/features.py
+      - src/livraison/promotion.py
+    params:
+      - seed
+      - data.val_size
+      - configs
+      - train
+      - promotion
+    outs:
+      # persist + cache false : DVC ne supprime pas le registre avant l'étape
+      # (il faut le modèle en ligne pour comparer) et ne le copie pas dans son cache.
+      # Les poids sont stockés dans MLflow et dans le registre S3 (voir cd.yml).
+      - models:
+          persist: true
+          cache: false
+    metrics:
+      - reports/metrics.json:
+          cache: false

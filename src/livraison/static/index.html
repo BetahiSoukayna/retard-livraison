@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Risque de retard de livraison</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
+  <style>
+    :root {
+      --ink:#17202a; --muted:#5d6875; --line:#dde2e8; --bg:#f3f5f8; --card:#fff;
+      --brand:#0f5c57; --brand-dark:#0a4440; --brand-soft:#e3f2f0;
+      --ok:#17784a; --ok-soft:#e7f5ee; --warn:#a65f00; --warn-soft:#fff4e0; --ko:#b42318; --ko-soft:#fdecea;
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+    button, input, select { font: inherit; color: inherit; }
+    :focus-visible { outline: 3px solid #4fb3a9; outline-offset: 2px; }
+    header { background: var(--brand); color: #fff; }
+    .bar { max-width:1160px; margin:0 auto; padding:.9rem 1.25rem; display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
+    .bar h1 { font-size:1.15rem; margin:0; font-weight:650; }
+    .bar nav { margin-left:auto; display:flex; gap:1rem; font-size:.9rem; }
+    .bar a { color:#cdeae6; }
+    .status { display:inline-flex; align-items:center; gap:.45rem; padding:.25rem .7rem; border-radius:999px; background:rgba(255,255,255,.14); font-size:.85rem; }
+    .dot { width:.6rem; height:.6rem; border-radius:50%; background:#aab4bf; }
+    .status.up .dot { background:#4ade80; } .status.down .dot { background:#f87171; }
+
+    main { max-width:1160px; margin:1.5rem auto 2rem; padding:0 1.25rem; display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:1.25rem; align-items:start; }
+    @media (max-width: 920px) { main { grid-template-columns: minmax(0,1fr); } }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:1.25rem 1.35rem; min-width:0; }
+    .card h2 { font-size:1.05rem; margin:0 0 .2rem; }
+    .sub { color:var(--muted); margin:0 0 1rem; font-size:.93rem; }
+    .examples { display:flex; flex-wrap:wrap; gap:.5rem; margin-bottom:1.2rem; }
+    .chip { border:1px solid var(--line); background:#fff; border-radius:999px; padding:.35rem .8rem; cursor:pointer; font-size:.88rem; }
+    .chip:hover { border-color:var(--brand); background:var(--brand-soft); }
+    .section-title { font-size:.78rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:1.1rem 0 .6rem; font-weight:700; }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.9rem 1.1rem; }
+    .grid.three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .span2 { grid-column: span 2; }
+    @media (max-width: 560px) { .grid, .grid.three { grid-template-columns:minmax(0,1fr); } .span2 { grid-column:auto; } }
+    label.label { display:block; font-weight:600; font-size:.9rem; margin-bottom:.35rem; }
+    .input { display:flex; border:1px solid var(--line); border-radius:8px; background:#fff; overflow:hidden; }
+    .input:focus-within { border-color:var(--brand); box-shadow:0 0 0 3px var(--brand-soft); }
+    .input input, .input select { border:0; padding:.6rem .7rem; width:100%; min-width:0; outline:none; background:transparent; font-variant-numeric:tabular-nums; }
+    .input .unit { padding:0 .7rem; display:flex; align-items:center; background:#f6f8fa; color:var(--muted); font-size:.86rem; border-left:1px solid var(--line); white-space:nowrap; }
+    .hint { color:var(--muted); font-size:.8rem; margin-top:.3rem; }
+    .err { color:var(--ko); font-size:.83rem; margin-top:.3rem; }
+    .field.invalid .input { border-color:var(--ko); background:var(--ko-soft); }
+    .actions { display:flex; gap:.75rem; margin-top:1.4rem; flex-wrap:wrap; align-items:center; }
+    .btn { border:0; border-radius:8px; padding:.75rem 1.4rem; font-weight:650; cursor:pointer; }
+    .btn.primary { background:var(--brand); color:#fff; } .btn.primary:hover { background:var(--brand-dark); }
+    .btn.ghost { background:transparent; color:var(--brand); padding-inline:.6rem; }
+    .btn:disabled { opacity:.65; cursor:progress; }
+    .kbd { color:var(--muted); font-size:.8rem; }
+
+    #result { position:sticky; top:1rem; }
+    .empty { text-align:center; color:var(--muted); padding:2.5rem 1rem; } .empty .big { font-size:2.4rem; }
+    .verdict { border-radius:10px; padding:1rem 1.1rem; display:flex; gap:.9rem; align-items:flex-start; }
+    .verdict .icon { font-size:1.8rem; line-height:1; }
+    .verdict strong { display:block; font-size:1.2rem; }
+    .verdict p { margin:.25rem 0 0; color:var(--ink); font-size:.93rem; }
+    .verdict.ok { background:var(--ok-soft); color:var(--ok); } .verdict.warn { background:var(--warn-soft); color:var(--warn); } .verdict.ko { background:var(--ko-soft); color:var(--ko); }
+    .proba { display:flex; justify-content:space-between; align-items:baseline; gap:.75rem; margin-top:1.4rem; }
+    .proba .value { font-size:2rem; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .gauge .track { position:relative; height:14px; border-radius:7px; margin:.6rem 0 1.6rem; background:linear-gradient(90deg,#cdebd9 0%,#ffe3b3 40%,#f8c4bf 70%,#f8c4bf 100%); }
+    .gauge .fill { position:absolute; top:-4px; width:4px; height:22px; border-radius:2px; background:var(--ink); transform:translateX(-2px); transition:left .5s ease; }
+    .gauge .threshold { position:absolute; top:18px; transform:translateX(-50%); font-size:.72rem; color:var(--muted); white-space:nowrap; }
+    .gauge .threshold::before { content:""; position:absolute; left:50%; top:-22px; height:18px; border-left:2px dashed #6b7480; }
+    h3 { font-size:.95rem; margin:1.1rem 0 .5rem; }
+    ul.facts { list-style:none; margin:0; padding:0; display:grid; gap:.45rem; }
+    ul.facts li { display:flex; gap:.55rem; font-size:.9rem; align-items:flex-start; }
+    .tag { flex:none; font-size:.72rem; font-weight:700; padding:.1rem .45rem; border-radius:4px; margin-top:.1rem; }
+    .tag.ok { background:var(--ok-soft); color:var(--ok); } .tag.warn { background:var(--warn-soft); color:var(--warn); } .tag.ko { background:var(--ko-soft); color:var(--ko); }
+    .note { color:var(--muted); font-size:.78rem; margin-top:.5rem; }
+    .meta { margin-top:1rem; padding-top:.8rem; border-top:1px solid var(--line); color:var(--muted); font-size:.8rem; }
+    .alert { background:var(--ko-soft); color:var(--ko); border-radius:8px; padding:.8rem 1rem; font-size:.92rem; }
+    #history-card { grid-column:1 / -1; }
+    table { width:100%; border-collapse:collapse; font-size:.85rem; }
+    th, td { text-align:left; padding:.45rem .4rem; border-bottom:1px solid var(--line); white-space:nowrap; }
+    th { color:var(--muted); font-weight:600; }
+    tbody tr { cursor:pointer; } tbody tr:hover { background:var(--brand-soft); }
+    .pill { font-weight:700; } .pill.ok { color:var(--ok); } .pill.warn { color:var(--warn); } .pill.ko { color:var(--ko); }
+    footer { max-width:1160px; margin:0 auto 2rem; padding:0 1.25rem; color:var(--muted); font-size:.8rem; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>📦 Risque de retard de livraison</h1>
+    <span id="status" class="status"><span class="dot"></span><span id="status-text">Connexion…</span></span>
+    <nav><a href="/model-card" target="_blank" rel="noopener">Fiche du modèle</a><a href="/docs" target="_blank" rel="noopener">API</a></nav>
+  </div>
+</header>
+
+<main>
+  <section class="card" aria-labelledby="form-title">
+    <h2 id="form-title">Commande à vérifier</h2>
+    <p class="sub">Saisissez les caractéristiques de la commande, ou partez d'un exemple.</p>
+    <div class="examples" role="group" aria-label="Exemples à charger">
+      <button type="button" class="chip" data-example="local">🏙️ Livraison locale</button>
+      <button type="button" class="chip" data-example="serre">⏱️ Longue distance, délai serré</button>
+      <button type="button" class="chip" data-example="lourd">🛋️ Meuble lourd</button>
+      <button type="button" class="chip" data-example="confort">📅 Délai confortable</button>
+    </div>
+
+    <form id="form" novalidate>
+      <div class="section-title">Produit</div>
+      <div class="grid">
+        <div class="field span2" id="f-product_category">
+          <label class="label" for="product_category">Catégorie du produit</label>
+          <div class="input"><select id="product_category" aria-describedby="err-product_category"></select></div>
+          <div class="err" id="err-product_category" hidden></div>
+        </div>
+        <div class="field" id="f-product_weight_g">
+          <label class="label" for="product_weight_g">Poids</label>
+          <div class="input"><input id="product_weight_g" inputmode="decimal" autocomplete="off"><span class="unit">g</span></div>
+          <div class="hint">En grammes (1 kg = 1000 g)</div>
+          <div class="err" id="err-product_weight_g" hidden></div>
+        </div>
+        <div class="field" id="f-price">
+          <label class="label" for="price">Prix du produit</label>
+          <div class="input"><input id="price" inputmode="decimal" autocomplete="off"><span class="unit">R$</span></div>
+          <div class="err" id="err-price" hidden></div>
+        </div>
+      </div>
+      <div class="grid three" style="margin-top:.9rem">
+        <div class="field" id="f-product_length_cm">
+          <label class="label" for="product_length_cm">Longueur</label>
+          <div class="input"><input id="product_length_cm" inputmode="decimal" autocomplete="off"><span class="unit">cm</span></div>
+          <div class="err" id="err-product_length_cm" hidden></div>
+        </div>
+        <div class="field" id="f-product_height_cm">
+          <label class="label" for="product_height_cm">Hauteur</label>
+          <div class="input"><input id="product_height_cm" inputmode="decimal" autocomplete="off"><span class="unit">cm</span></div>
+          <div class="err" id="err-product_height_cm" hidden></div>
+        </div>
+        <div class="field" id="f-product_width_cm">
+          <label class="label" for="product_width_cm">Largeur</label>
+          <div class="input"><input id="product_width_cm" inputmode="decimal" autocomplete="off"><span class="unit">cm</span></div>
+          <div class="err" id="err-product_width_cm" hidden></div>
+        </div>
+      </div>
+
+      <div class="section-title">Expédition</div>
+      <div class="grid">
+        <div class="field" id="f-seller_state">
+          <label class="label" for="seller_state">État du vendeur</label>
+          <div class="input"><select id="seller_state"></select></div>
+          <div class="err" id="err-seller_state" hidden></div>
+        </div>
+        <div class="field" id="f-distance_km">
+          <label class="label" for="distance_km">Distance vendeur → client</label>
+          <div class="input"><input id="distance_km" inputmode="decimal" autocomplete="off"><span class="unit">km</span></div>
+          <div class="err" id="err-distance_km" hidden></div>
+        </div>
+        <div class="field" id="f-freight_value">
+          <label class="label" for="freight_value">Frais de port</label>
+          <div class="input"><input id="freight_value" inputmode="decimal" autocomplete="off"><span class="unit">R$</span></div>
+          <div class="err" id="err-freight_value" hidden></div>
+        </div>
+        <div class="field" id="f-purchase_month">
+          <label class="label" for="purchase_month">Mois de la commande</label>
+          <div class="input"><select id="purchase_month"></select></div>
+          <div class="err" id="err-purchase_month" hidden></div>
+        </div>
+        <div class="field span2" id="f-promised_days">
+          <label class="label" for="promised_days">Délai annoncé au client</label>
+          <div class="input"><input id="promised_days" inputmode="numeric" autocomplete="off"><span class="unit">jours</span></div>
+          <div class="hint" id="hint-speed">Nombre de jours entre la commande et la date de livraison promise</div>
+          <div class="err" id="err-promised_days" hidden></div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="submit" class="btn primary" type="submit">Évaluer le risque</button>
+        <button id="reset" class="btn ghost" type="button">Réinitialiser</button>
+        <span class="kbd">Astuce : touche Entrée pour lancer</span>
+      </div>
+    </form>
+  </section>
+
+  <section id="result" class="card" aria-live="polite">
+    <h2>Résultat</h2>
+    <div id="result-body"><div class="empty"><div class="big">🔍</div>Renseignez la commande puis évaluez le risque.<br>Le résultat s'affichera ici.</div></div>
+  </section>
+
+  <section id="history-card" class="card" hidden>
+    <h2>Dernières évaluations</h2>
+    <p class="sub">Conservées sur cet appareil uniquement. Cliquez sur une ligne pour recharger la commande.</p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Heure</th><th>Catégorie</th><th>Vendeur</th><th>Distance</th><th>Délai</th><th>Mois</th><th>Risque</th></tr></thead>
+      <tbody id="history"></tbody>
+    </table></div>
+    <div class="actions" style="margin-top:.6rem"><button id="clear-history" class="btn ghost" type="button">Effacer l'historique</button></div>
+  </section>
+</main>
+
+<footer>
+  Modèle entraîné sur le jeu public <em>Brazilian E-Commerce Public Dataset by Olist</em> (Kaggle, CC BY-NC-SA 4.0) —
+  commandes réelles anonymisées du Brésil, 2016-2018. Outil d'aide à la décision : environ 1 alerte sur 5 correspond à un vrai retard.
+</footer>
+
+<script>
+(() => {
+  "use strict";
+  const CATEGORY_FR = {
+    health_beauty:"Santé & beauté", bed_bath_table:"Linge de maison", sports_leisure:"Sports & loisirs",
+    computers_accessories:"Accessoires informatiques", watches_gifts:"Montres & cadeaux", housewares:"Articles ménagers",
+    furniture_decor:"Mobilier & décoration", telephony:"Téléphonie", toys:"Jouets", auto:"Automobile",
+    cool_stuff:"Objets tendance", perfumery:"Parfumerie", garden_tools:"Outils de jardin", baby:"Bébé",
+    electronics:"Électronique", stationery:"Papeterie", fashion_bags_accessories:"Sacs & accessoires de mode",
+    pet_shop:"Animalerie", unknown:"Non renseignée", office_furniture:"Mobilier de bureau",
+    luggage_accessories:"Bagagerie", consoles_games:"Consoles & jeux vidéo", home_appliances:"Électroménager",
+    construction_tools_construction:"Outils de construction", musical_instruments:"Instruments de musique",
+    small_appliances:"Petit électroménager", books_general_interest:"Livres (grand public)", food:"Alimentation",
+    home_construction:"Construction (maison)", audio:"Audio", furniture_living_room:"Mobilier de salon",
+    home_confort:"Confort de la maison", market_place:"Marketplace", books_technical:"Livres techniques",
+    drinks:"Boissons", home_appliances_2:"Électroménager (2)", fashion_shoes:"Chaussures",
+    air_conditioning:"Climatisation", kitchen_dining_laundry_garden_furniture:"Mobilier cuisine, salle à manger, buanderie, jardin",
+    industry_commerce_and_business:"Industrie & commerce", construction_tools_lights:"Éclairage (construction)",
+    food_drink:"Épicerie & boissons", art:"Art", fixed_telephony:"Téléphonie fixe", computers:"Ordinateurs",
+    agro_industry_and_commerce:"Agro-industrie", costruction_tools_garden:"Outils (jardin)",
+    construction_tools_safety:"Équipements de sécurité (chantier)", christmas_supplies:"Articles de Noël",
+    fashion_underwear_beach:"Lingerie & plage", signaling_and_security:"Signalisation & sécurité",
+    costruction_tools_tools:"Outillage", fashion_male_clothing:"Vêtements homme", furniture_bedroom:"Mobilier de chambre",
+    tablets_printing_image:"Tablettes & impression", small_appliances_home_oven_and_coffee:"Fours & cafetières",
+    cine_photo:"Ciné & photo", dvds_blu_ray:"DVD & Blu-ray", books_imported:"Livres importés",
+    furniture_mattress_and_upholstery:"Matelas & tapisserie", music:"Musique", party_supplies:"Articles de fête",
+    fashio_female_clothing:"Vêtements femme", flowers:"Fleurs", fashion_sport:"Mode sport",
+    diapers_and_hygiene:"Couches & hygiène", arts_and_craftmanship:"Artisanat", home_comfort_2:"Confort de la maison (2)",
+    la_cuisine:"Cuisine", cds_dvds_musicals:"CD & DVD musicaux", fashion_childrens_clothes:"Vêtements enfant",
+    security_and_services:"Sécurité & services",
+  };
+  const STATES = { AC:"Acre", AL:"Alagoas", AM:"Amazonas", AP:"Amapá", BA:"Bahia", CE:"Ceará", DF:"District fédéral",
+    ES:"Espírito Santo", GO:"Goiás", MA:"Maranhão", MG:"Minas Gerais", MS:"Mato Grosso do Sul", MT:"Mato Grosso",
+    PA:"Pará", PB:"Paraíba", PE:"Pernambouc", PI:"Piauí", PR:"Paraná", RJ:"Rio de Janeiro", RN:"Rio Grande do Norte",
+    RO:"Rondônia", RR:"Roraima", RS:"Rio Grande do Sul", SC:"Santa Catarina", SE:"Sergipe", SP:"São Paulo", TO:"Tocantins" };
+  const MONTHS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+  const LABELS = { product_category:"Catégorie", product_weight_g:"Poids", product_length_cm:"Longueur",
+    product_height_cm:"Hauteur", product_width_cm:"Largeur", price:"Prix", freight_value:"Frais de port",
+    distance_km:"Distance", seller_state:"État du vendeur", purchase_month:"Mois", promised_days:"Délai annoncé" };
+  const NUMERIC = ["product_weight_g","product_length_cm","product_height_cm","product_width_cm","price","freight_value","distance_km","promised_days"];
+  const EXAMPLES = {
+    local:   { product_category:"health_beauty", product_weight_g:400, product_length_cm:20, product_height_cm:10, product_width_cm:15, price:59.9, freight_value:8.5, distance_km:18, seller_state:"SP", purchase_month:6, promised_days:12 },
+    serre:   { product_category:"furniture_decor", product_weight_g:9000, product_length_cm:70, product_height_cm:45, product_width_cm:50, price:320, freight_value:95, distance_km:2600, seller_state:"SP", purchase_month:3, promised_days:14 },
+    lourd:   { product_category:"office_furniture", product_weight_g:16000, product_length_cm:80, product_height_cm:60, product_width_cm:60, price:450, freight_value:110, distance_km:1100, seller_state:"SP", purchase_month:11, promised_days:22 },
+    confort: { product_category:"bed_bath_table", product_weight_g:1500, product_length_cm:40, product_height_cm:15, product_width_cm:30, price:120, freight_value:18, distance_km:450, seller_state:"PR", purchase_month:7, promised_days:35 },
+  };
+  const HISTORY_KEY = "retard-history";
+  const $ = (s) => document.querySelector(s);
+  const form = $("#form"), btn = $("#submit"), out = $("#result-body");
+  let card = null;
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const num = (v) => Number(String(v).trim().replace(",", "."));
+  const fmt = (v, d = 1) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d });
+  const pct = (v) => fmt(v * 100) + " %";
+  const catLabel = (c) => CATEGORY_FR[c] || c.replaceAll("_", " ");
+
+  // ------------------------------------------------------------- listes
+  function fillSelects(categories) {
+    const sorted = [...categories].sort((a, b) => catLabel(a).localeCompare(catLabel(b), "fr"));
+    $("#product_category").innerHTML = sorted.map((c) => `<option value="${esc(c)}">${esc(catLabel(c))}</option>`).join("");
+    $("#seller_state").innerHTML = Object.entries(STATES).sort((a, b) => a[1].localeCompare(b[1], "fr"))
+      .map(([k, v]) => `<option value="${k}">${esc(v)} (${k})</option>`).join("");
+    $("#purchase_month").innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${m[0].toUpperCase() + m.slice(1)}</option>`).join("");
+  }
+
+  function fill(v) {
+    for (const [k, val] of Object.entries(v)) {
+      const el = document.getElementById(k);
+      if (el) el.value = NUMERIC.includes(k) ? String(val).replace(".", ",") : val;
+    }
+    clearErrors(); updateSpeedHint();
+  }
+  function readPayload() {
+    const p = {};
+    for (const k of Object.keys(LABELS)) {
+      const raw = document.getElementById(k).value.trim();
+      if (raw === "") continue;               // champ vide => l'API répond « Champ manquant »
+      p[k] = k === "purchase_month" ? Number(raw) : raw;
+    }
+    return p;
+  }
+
+  // Vitesse exigée = distance / délai : repère immédiat pendant la saisie
+  function updateSpeedHint() {
+    const d = num($("#distance_km").value), j = num($("#promised_days").value);
+    const base = "Nombre de jours entre la commande et la date de livraison promise";
+    if (!card || !(d >= 0) || !(j > 0)) { $("#hint-speed").textContent = base; return; }
+    $("#hint-speed").textContent = `Vitesse exigée : ${fmt(d / j)} km/jour (médiane historique : ${fmt(card.reference.km_per_day_median)} km/jour)`;
+  }
+  ["distance_km", "promised_days"].forEach((id) => $("#" + id).addEventListener("input", updateSpeedHint));
+
+  // ------------------------------------------------------------- erreurs
+  function clearErrors() {
+    document.querySelectorAll(".field").forEach((f) => f.classList.remove("invalid"));
+    document.querySelectorAll(".err").forEach((e) => { e.hidden = true; e.textContent = ""; });
+    document.querySelectorAll("[aria-invalid]").forEach((e) => e.removeAttribute("aria-invalid"));
+  }
+  const humanize = (m) => m.replace(/'(\w+)'/g, (x, k) => (LABELS[k] ? `« ${LABELS[k]} »` : x));
+  function showErrors(details, status) {
+    let first = null; const general = [];
+    for (const d of details) {
+      const box = d.field && document.getElementById("err-" + d.field);
+      if (box) {
+        box.textContent = humanize(d.message); box.hidden = false;
+        document.getElementById("f-" + d.field)?.classList.add("invalid");
+        const el = document.getElementById(d.field);
+        el?.setAttribute("aria-invalid", "true"); first = first || el;
+      } else general.push(humanize(d.message));
+    }
+    out.innerHTML = `<div class="alert" id="errors" role="alert"><strong>${details.length > 1 ? details.length + " valeurs à corriger" : "Une valeur à corriger"}</strong>
+      (erreur ${status}). Les explications sont affichées sous chaque champ en rouge.
+      ${general.length ? `<ul>${general.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>` : ""}</div>`;
+    first?.focus();
+  }
+
+  // ------------------------------------------------------------- résultat
+  function level(body) {
+    const t = card.decision_threshold;
+    if (body.late) return { cls:"ko", icon:"⚠️", title:"Retard probable", short:"Élevé",
+      text:"Prévenez le client dès maintenant et envisagez un transporteur plus rapide ou un délai annoncé plus long." };
+    if (body.probability >= 0.75 * t) return { cls:"warn", icon:"👀", title:"À surveiller", short:"Moyen",
+      text:"Livraison prévue à l'heure, mais le risque n'est pas négligeable : suivez cette commande de près." };
+    return { cls:"ok", icon:"✅", title:"Livraison à l'heure", short:"Faible", text:"Aucune action particulière n'est nécessaire." };
+  }
+  function context(p) {
+    const r = card.reference, facts = [];
+    const speed = p.distance_km / p.promised_days;
+    const sCls = speed > r.km_per_day_p90 ? "ko" : speed > r.km_per_day_median * 1.5 ? "warn" : "ok";
+    facts.push([sCls, "Vitesse exigée", `${fmt(speed)} km/jour — médiane historique ${fmt(r.km_per_day_median)}, 10 % des commandes au-delà de ${fmt(r.km_per_day_p90)}.`]);
+    const m = r.late_rate_by_month[p.purchase_month];
+    if (m !== undefined) facts.push([m > r.late_rate * 1.5 ? "ko" : m > r.late_rate ? "warn" : "ok", `Mois : ${MONTHS[p.purchase_month - 1]}`, `${pct(m)} de retards historiquement (moyenne ${pct(r.late_rate)}).`]);
+    const s = r.late_rate_by_state[p.seller_state];
+    if (s !== undefined) facts.push([s > r.late_rate * 1.5 ? "ko" : s > r.late_rate ? "warn" : "ok", `Vendeur : ${STATES[p.seller_state] || p.seller_state}`, `${pct(s)} de retards pour les vendeurs de cet état.`]);
+    else facts.push(["warn", `Vendeur : ${STATES[p.seller_state] || p.seller_state}`, "Aucun historique pour cet état : prédiction moins fiable."]);
+    return facts;
+  }
+  function showResult(body, p) {
+    const lv = level(body), t = card.decision_threshold;
+    out.innerHTML = `
+      <div id="verdict" class="verdict ${lv.cls}"><span class="icon" aria-hidden="true">${lv.icon}</span>
+        <div><strong>${lv.title}</strong><p>${lv.text}</p></div></div>
+      <div class="proba"><span>Probabilité de retard estimée</span><span class="value" id="proba">${pct(body.probability)}</span></div>
+      <div class="gauge" aria-hidden="true"><div class="track">
+        <span class="fill" style="left:${Math.min(100, body.probability * 100)}%"></span>
+        <span class="threshold" style="left:${t * 100}%">seuil d'alerte ${fmt(t * 100, 0)} %</span></div></div>
+      <h3>Repères historiques</h3>
+      <ul class="facts">${context(p).map(([c, k, d]) => `<li><span class="tag ${c}">${c === "ok" ? "NORMAL" : c === "warn" ? "ÉLEVÉ" : "RISQUÉ"}</span><span><strong>${esc(k)}</strong> — ${esc(d)}</span></li>`).join("")}</ul>
+      <p class="note">Statistiques calculées sur les données d'entraînement du modèle ; elles aident à comprendre le contexte, la décision vient du modèle.</p>
+      <div class="meta">Version du modèle : <strong id="version">${esc(body.model_version)}</strong> · prédiction : « ${esc(body.prediction)} »</div>`;
+    addHistory(p, body, lv);
+    if (window.matchMedia("(max-width: 920px)").matches) $("#result").scrollIntoView({ behavior:"smooth", block:"start" });
+  }
+
+  // ------------------------------------------------------------- historique
+  const loadH = () => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch { return []; } };
+  function addHistory(p, body, lv) {
+    const h = loadH(); h.unshift({ at:new Date().toISOString(), input:p, probability:body.probability, cls:lv.cls, short:lv.short });
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(h.slice(0, 5))); renderHistory();
+  }
+  function renderHistory() {
+    const h = loadH(); $("#history-card").hidden = !h.length;
+    $("#history").innerHTML = h.map((e, i) => `<tr data-i="${i}" tabindex="0"><td>${new Date(e.at).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}</td>
+      <td>${esc(catLabel(e.input.product_category))}</td><td>${esc(e.input.seller_state)}</td><td>${fmt(e.input.distance_km, 0)} km</td>
+      <td>${e.input.promised_days} j</td><td>${MONTHS[e.input.purchase_month - 1]}</td><td class="pill ${e.cls}">${esc(e.short)} · ${pct(e.probability)}</td></tr>`).join("");
+  }
+  $("#history").addEventListener("click", (ev) => { const tr = ev.target.closest("tr"); if (tr) { fill(loadH()[+tr.dataset.i].input); window.scrollTo({ top:0, behavior:"smooth" }); } });
+  $("#history").addEventListener("keydown", (ev) => { if (ev.key === "Enter") ev.target.click(); });
+  $("#clear-history").addEventListener("click", () => { localStorage.removeItem(HISTORY_KEY); renderHistory(); });
+
+  // ------------------------------------------------------------- envoi
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault(); clearErrors();
+    const payload = readPayload();
+    btn.disabled = true; btn.textContent = "Analyse en cours…";
+    try {
+      const res = await fetch("/predict", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(payload) });
+      const body = await res.json();
+      if (res.ok) {
+        const p = { ...payload }; NUMERIC.forEach((k) => (p[k] = num(p[k])));
+        showResult(body, p);
+      } else showErrors(body.details || [{ message: body.error || "Erreur inconnue." }], res.status);
+    } catch {
+      out.innerHTML = `<div class="alert" role="alert"><strong>Service injoignable.</strong> Vérifiez la connexion puis réessayez.</div>`;
+    } finally { btn.disabled = false; btn.textContent = "Évaluer le risque"; }
+  });
+  document.querySelectorAll("[data-example]").forEach((b) => b.addEventListener("click", () => { fill(EXAMPLES[b.dataset.example]); form.requestSubmit(); }));
+  $("#reset").addEventListener("click", () => { fill(EXAMPLES.local); out.innerHTML = `<div class="empty"><div class="big">🔍</div>Renseignez la commande puis évaluez le risque.<br>Le résultat s'affichera ici.</div>`; });
+
+  // ------------------------------------------------------------- démarrage
+  async function init() {
+    const el = $("#status"), txt = $("#status-text");
+    try {
+      const [h, c] = await Promise.all([fetch("/health", { cache:"no-store" }), fetch("/model-card", { cache:"no-store" })]);
+      if (!h.ok || !c.ok) throw new Error();
+      card = await c.json();
+      el.className = "status up"; txt.textContent = `Service opérationnel · modèle ${card.model_version}`;
+      fillSelects(card.categories); fill(EXAMPLES.local); renderHistory();
+    } catch {
+      el.className = "status down"; txt.textContent = "Service indisponible";
+      out.innerHTML = `<div class="alert" role="alert"><strong>Le service de prédiction est indisponible.</strong> Réessayez dans un instant.</div>`;
+    }
+  }
+  init();
+})();
+</script>
+</body>
+</html>
