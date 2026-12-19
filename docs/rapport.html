@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Rapport — Retard de livraison (DevOps &amp; MLOps)</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm; }
+  body { font: 10.5pt/1.45 "Segoe UI", Roboto, sans-serif; color: #17202a; }
+  h1 { font-size: 20pt; margin: 0 0 4px; color: #0f5c57; }
+  h2 { font-size: 14pt; color: #0f5c57; border-bottom: 2px solid #0f5c57; padding-bottom: 3px; margin-top: 22px; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14px 0 6px; break-after: avoid; }
+  .sub { color: #5d6875; margin: 0 0 14px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 9.3pt; break-inside: auto; }
+  th, td { border: 1px solid #cfd6de; padding: 4px 6px; vertical-align: top; text-align: left; }
+  th { background: #e3f2f0; }
+  tr { break-inside: avoid; }
+  td.todo { background: #fff4e0; color: #8a4b00; }
+  td.ok { color: #17784a; font-weight: 600; }
+  td.ko { color: #b42318; font-weight: 600; }
+  code { font: 9pt Consolas, monospace; background: #f3f5f8; padding: 0 3px; }
+  img { max-width: 100%; border: 1px solid #dde2e8; margin: 4px 0; }
+  figure { margin: 8px 0 12px; break-inside: avoid; }
+  figcaption { font-size: 9pt; color: #5d6875; }
+  .note { background: #f3f5f8; border-left: 3px solid #0f5c57; padding: 6px 10px; margin: 8px 0; }
+  .page { break-before: page; }
+</style>
+</head>
+<body>
+
+<h1>Prédiction des retards de livraison</h1>
+<p class="sub">Mini-projet DevOps &amp; MLOps — modèle, API, page web, CI/CD, entraînement continu, Kubernetes, supervision.<br>
+Dépôt : <code>À COMPLÉTER — https://github.com/&lt;compte&gt;/retard-livraison</code> · Application : <code>À COMPLÉTER — http://app.&lt;IP&gt;.nip.io</code></p>
+
+<div class="note">Format de chaque tableau : <b>action</b> menée, <b>résultat attendu</b>, <b>résultat observé</b>, <b>lien</b> (capture, run, commit). Les cases orange sont à compléter après le déploiement sur vos comptes GitHub / AWS ; tout le reste a été exécuté et vérifié localement.</div>
+
+<h2>1. Sujet, utilisateur et données</h2>
+<p><b>Utilisateur :</b> le gestionnaire logistique d'un e-commerçant. <b>Entrée :</b> catégorie, poids, dimensions, prix, frais de port, distance vendeur-client, état du vendeur, mois, délai annoncé au client. <b>Sortie :</b> « en retard » / « à l'heure », probabilité, version du modèle. <b>Interprétation :</b> au-dessus du seuil (58 %), prévenir le client ou changer de transporteur ; entre 44 % et 58 %, surveiller.</p>
+<p><b>Données :</b> <i>Brazilian E-Commerce Public Dataset by Olist</i>, Kaggle, 2018, licence CC BY-NC-SA 4.0 (usage non commercial). 99 441 commandes ; conservées : commandes livrées, d'un seul article, sans valeur manquante → 86 384 commandes, 6,9 % en retard. Retard = date de livraison réelle &gt; date estimée annoncée. Aucune information postérieure à la commande n'entre dans le modèle (pas de fuite).</p>
+<table>
+<tr><th>Version</th><th>Contenu</th><th>Rôle</th></tr>
+<tr><td>Test (fixe)</td><td>20 % stratifié de toutes les commandes (17 277)</td><td>comparaison équitable de toutes les versions</td></tr>
+<tr><td>D1</td><td>commandes jusqu'au 31/12/2017 (31 136, 5,7 % de retards)</td><td>premier modèle</td></tr>
+<tr><td>D2</td><td>D1 + commandes 2018 (69 107, 6,9 %)</td><td>scénario A : nouvelles données</td></tr>
+<tr><td>D3</td><td>D2 avec 60 % des retards ré-étiquetés « à l'heure » (+5 % de faux retards)</td><td>échec contrôlé : données plausibles mais fausses</td></tr>
+</table>
+
+<h2>2. Modèle, API et page web</h2>
+<table>
+<tr><th>Action</th><th>Résultat attendu</th><th>Résultat observé</th><th>Lien</th></tr>
+<tr><td>Saisie valide depuis la page (exemple « longue distance, délai serré »)</td><td>prédiction + probabilité + version</td><td class="ok">« Retard probable », 71,7 %, modèle v3 ; repères historiques affichés</td><td>Capture 1</td></tr>
+<tr><td>Saisie avec champ vide et poids négatif</td><td>erreur 4xx explicite, champ par champ</td><td class="ok">422 ; « Champ manquant : Distance… », « ne peut pas être négatif… » sous chaque champ</td><td>Capture 2</td></tr>
+<tr><td>Requête valide suivante</td><td>200</td><td class="ok">200 (test e2e Playwright <code>test_page_valid_invalid_then_valid</code>)</td><td><code>tests/e2e</code></td></tr>
+<tr><td>JSON mal formé ; catégorie inconnue ; état « ZZ » ; mois 13 ; « demain » comme délai</td><td>400 / 422 avec cause</td><td class="ok">400 invalid_json ; 422 unknown_category, unknown_state, out_of_range, not_a_number</td><td><code>tests/integration/test_api.py</code></td></tr>
+<tr><td><code>GET /model-card</code> puis <code>POST /predict</code></td><td>même model_version, champs du format imposé</td><td class="ok">v3 des deux côtés ; architecture, config C2, params, dataset D2, dvc_hash, git_commit complet, mlflow_run_id, metrics</td><td>Capture 3</td></tr>
+</table>
+<figure><img src="captures/01-page-prediction.png" style="width:78%"><figcaption>Capture 1 — Prédiction depuis la page (modèle v3).</figcaption></figure>
+<figure><img src="captures/02-page-erreurs-4xx.png" style="width:78%"><figcaption>Capture 2 — Erreurs 4xx expliquées sous chaque champ.</figcaption></figure>
+
+<h2 class="page">3. Versions du modèle et entraînement continu</h2>
+<p><b>Règle de promotion</b> (fixée dans <code>params.yaml</code> après une mesure de référence, avant les essais) : le premier modèle doit atteindre une PR-AUC ≥ 1,5 × taux de retard (0,104) ; ensuite, un candidat ne remplace le modèle en ligne que si sa PR-AUC <b>et</b> son F1 « retard » sont ≥ à ceux du modèle en ligne, mesurés sur le même jeu de test. Le seuil de décision de chaque modèle est choisi sur un jeu de validation (jamais sur le test). Justification : avec 6,9 % de retards, l'exactitude est trompeuse (93 % en prédisant toujours « à l'heure », sans repérer un seul retard) ; la PR-AUC mesure la qualité du classement des risques, le F1 la qualité de la décision au seuil.</p>
+<table>
+<tr><th>Action</th><th>Résultat attendu</th><th>Résultat observé</th><th>Lien</th></tr>
+<tr><td>v1 : publier D1 (DVC), <code>dvc repro</code> avec C1 (max_depth 5)</td><td>promu si PR-AUC ≥ 0,104</td><td class="ok">PR-AUC 0,121 · F1 0,170 → <b>v1 promue</b></td><td>commit <code>959ec8e</code> · MLflow <code>e76e278e</code></td></tr>
+<tr><td>Scénario A : publier D2, même C1</td><td>réentraînement, comparaison, v2</td><td class="ok">PR-AUC 0,181 ≥ 0,121 ; F1 0,251 ≥ 0,170 → <b>v2 promue</b></td><td>commit <code>9f4ebf8</code> · MLflow <code>13d0ca3b</code></td></tr>
+<tr><td>Scénario B : C1 → C2 (max_depth 8), données D2</td><td>v3</td><td class="ok">PR-AUC 0,191 ≥ 0,181 ; F1 0,268 ≥ 0,251 → <b>v3 promue</b></td><td>commit <code>2b68e74</code> · MLflow <code>cf080123</code></td></tr>
+<tr><td>Échec contrôlé : publier D3 (étiquettes dégradées)</td><td>validation des données OK, candidat refusé, v3 conservée</td><td class="ok">PR-AUC 0,162 &lt; 0,191 ; F1 0,207 &lt; 0,268 → <b>refus</b>, code 2, <code>dvc repro</code> en échec ; registre : production = v3 ; run MLflow conservé</td><td>branche <code>demo-echec</code> · MLflow <code>de54e174</code></td></tr>
+<tr><td>Données cassées (colonne manquante, mois 14, valeur vide)</td><td>arrêt AVANT l'entraînement</td><td class="ok">contrôles KO → code 1 (test <code>test_data_checks_pass_then_fail</code>)</td><td><code>validate_data.py</code></td></tr>
+<tr><td>Fusion sur main d'un changement de données (data/train.dvc)</td><td>retrain → build → deploy sans geste manuel</td><td class="todo">À compléter : lien du run CD</td><td class="todo"></td></tr>
+<tr><td>Fusion sur main d'un changement du seul README</td><td>aucun workflow (paths-ignore)</td><td class="todo">À compléter : capture de l'onglet Actions</td><td class="todo"></td></tr>
+<tr><td>Fusion de D3 sur main</td><td>job retrain rouge, build/deploy non exécutés, v3 toujours servie</td><td class="todo">À compléter : run CD + <code>/model-card</code></td><td class="todo"></td></tr>
+</table>
+<p>Pourquoi D3 passe les contrôles de données mais est refusé : ses valeurs sont toutes plausibles (bonnes colonnes, bonnes plages, taux de retard 7,4 %). Seule la comparaison au modèle en ligne sur un test propre révèle la dégradation — c'est exactement le rôle de la règle de promotion.</p>
+
+<h2>4. CI : qualité avant fusion</h2>
+<table>
+<tr><th>Action</th><th>Résultat attendu</th><th>Résultat observé</th><th>Lien</th></tr>
+<tr><td><code>pytest</code> (unitaires : prétraitement, validation, jeux, règle ; intégration : API ↔ vrai modèle ; e2e : Playwright)</td><td>tout passe</td><td class="ok">57 tests OK, couverture 86 %, ruff sans erreur</td><td><code>tests/</code></td></tr>
+<tr><td>PR avec un test cassé volontairement</td><td>CI rouge, fusion bloquée</td><td class="todo">À compléter : lien PR (rouge)</td><td class="todo"></td></tr>
+<tr><td>Correction du test</td><td>CI verte</td><td class="todo">À compléter : lien PR (verte)</td><td class="todo"></td></tr>
+<tr><td>Quality Gate SonarQube refusée (ex. code dupliqué / non couvert) puis acceptée</td><td>job Sonar rouge puis vert</td><td class="todo">À compléter : 2 captures SonarQube Cloud</td><td class="todo"></td></tr>
+<tr><td>Image construite et testée en CI (lecture seule, non-root)</td><td>smoke test 7/7</td><td class="ok">7/7 en local, utilisateur uid 10001</td><td><code>ci.yml</code></td></tr>
+</table>
+
+<h2 class="page">5. Livraison continue et traçabilité</h2>
+<table>
+<tr><th>Action</th><th>Résultat attendu</th><th>Résultat observé</th><th>Lien</th></tr>
+<tr><td>Push sur main</td><td>tests relancés, image <code>:&lt;sha&gt;</code> testée puis poussée sur GHCR</td><td class="todo">À compléter : run CD</td><td class="todo"></td></tr>
+<tr><td>Déploiement par digest, smoke test public</td><td>health + predict + version attendue</td><td class="todo">À compléter</td><td class="todo"></td></tr>
+<tr><td>Traçabilité commit → run → digest GHCR → digest du pod</td><td>digests identiques (vérifié par la CD)</td><td class="todo">À compléter : résumé du run</td><td class="todo"></td></tr>
+<tr><td>Rollback (workflow Rollback ou <code>kubectl rollout undo</code>)</td><td>version précédente servie</td><td class="todo">À compléter : <code>rollout history</code> + <code>/model-card</code></td><td class="todo"></td></tr>
+</table>
+
+<h2>6. Infrastructure et Kubernetes</h2>
+<table>
+<tr><th>Action</th><th>Résultat attendu</th><th>Résultat observé</th><th>Lien</th></tr>
+<tr><td><code>terraform fmt</code> / <code>validate</code></td><td>OK</td><td class="ok">format OK, « The configuration is valid »</td><td><code>infra/terraform</code></td></tr>
+<tr><td>Manifests (kubeconform, mode strict)</td><td>valides</td><td class="ok">12 valides, 0 invalide (1 CRD Traefik non vérifiable hors cluster)</td><td><code>k8s/</code></td></tr>
+<tr><td><code>terraform apply</code> puis second <code>terraform plan</code></td><td>infra créée ; « No changes »</td><td class="todo">À compléter</td><td class="todo"></td></tr>
+<tr><td>Suppression d'un pod API</td><td>recréé automatiquement, service continu (2 réplicas)</td><td class="todo">À compléter</td><td class="todo"></td></tr>
+<tr><td>Accès depuis une autre machine / téléphone</td><td>page fonctionnelle</td><td class="todo">À compléter</td><td class="todo"></td></tr>
+<tr><td><code>terraform destroy</code></td><td>toutes les ressources supprimées</td><td class="todo">À compléter</td><td class="todo"></td></tr>
+</table>
+<p><b>Sécurité :</b> secrets uniquement dans GitHub Secrets et Kubernetes Secrets (modèle <code>k8s/secrets.example.yaml</code>, aucun secret dans Git) ; SSH et API Kubernetes limités à votre IP (sauf SSH pour les runners GitHub, option documentée) ; conteneur non-root, système de fichiers en lecture seule, aucune capacité Linux ; S3 privé, chiffré et versionné ; politique IAM au moindre privilège ; IMDSv2 obligatoire.</p>
+<figure><img src="architecture.png"><figcaption>Schéma — où vivent l'image, les poids, les paramètres et les secrets.</figcaption></figure>
+
+<h2 class="page">7. Supervision</h2>
+<table>
+<tr><th>Action</th><th>Résultat attendu</th><th>Résultat observé</th><th>Lien</th></tr>
+<tr><td>Trafic normal (120 prédictions)</td><td>volume, latence, erreurs visibles</td><td class="ok">Grafana : volume par route/statut, latence p50/p95/p99, erreurs par cause, part prédite en retard</td><td>Capture 4</td></tr>
+<tr><td>6 entrées invalides en moins d'une minute</td><td>alerte à partir de 5</td><td class="ok"><code>TropDEntreesRejetees</code> firing (« 9 entrées rejetées en 1 minute »), reçue par Alertmanager</td><td>Capture 5</td></tr>
+<tr><td>Arrêt des rejets</td><td>retour à la normale</td><td class="ok">alerte résolue environ 1 minute plus tard, aucune alerte active</td><td>—</td></tr>
+<tr><td>Même démonstration sur le cluster</td><td>idem</td><td class="todo">À compléter</td><td class="todo"></td></tr>
+</table>
+<figure><img src="captures/04-grafana.png"><figcaption>Capture 4 — Tableau de bord Grafana (local).</figcaption></figure>
+<figure><img src="captures/05-prometheus-alerte.png" style="width:85%"><figcaption>Capture 5 — Alerte Prometheus déclenchée.</figcaption></figure>
+
+<h2>8. Mesures et coût</h2>
+<table>
+<tr><th>Mesure</th><th>Valeur</th><th>Méthode</th></tr>
+<tr><td>Durée d'entraînement (D2, 69 107 commandes)</td><td>C1 : 1,7 s · C2 : 2,8 s (médiane de 3)</td><td><code>scripts/measure.py</code>, PC portable, sans GPU</td></tr>
+<tr><td>Mémoire à l'inférence</td><td>modèle ≈ 4 Mo en mémoire ; conteneur ≈ 130 Mo</td><td>psutil ; <code>docker stats</code></td></tr>
+<tr><td>Latence d'une prédiction</td><td>p50 ≈ 14 ms, p95 ≈ 28 ms</td><td>1 000 commandes du test</td></tr>
+<tr><td>Stockage</td><td>zip 43 Mo · D2 8 Mo · test 2 Mo · modèle 0,8 Mo · image 720 Mo</td><td>tailles des fichiers</td></tr>
+<tr><td>Coût estimé (eu-west-3)</td><td>≈ 1,35 $/jour (t3.medium 0,047 $/h + IPv4 0,005 $/h + disque) → ≈ 10 $ pour 7 jours</td><td>tarifs publics, à vérifier sur la calculatrice AWS</td></tr>
+</table>
+<p><b>Optimisation constatée :</b> la forêt entraînée sur tous les cœurs (<code>n_jobs=-1</code>) mettait 40 ms par prédiction unitaire ; forcer 1 cœur à l'inférence ramène la latence à 14 ms (le découpage parallèle coûtait plus que le calcul).</p>
+
+<h2>9. Limites et suites</h2>
+<ul>
+<li>Le modèle est modeste (PR-AUC 0,19 contre 0,07 pour le hasard) : les causes principales (transporteur, grèves, météo) manquent dans les données.</li>
+<li>Données brésiliennes 2016-2018, commandes d'un seul article : à revalider avant tout autre contexte.</li>
+<li>Pistes : ajouter le transporteur et l'historique du vendeur, calibrer les probabilités, surveiller la dérive des entrées, remplacer le SSH par un runner auto-hébergé ou GitOps (Argo CD).</li>
+</ul>
+</body>
+</html>

@@ -60,7 +60,8 @@
                 "value": 5
               }
             ]
-          }
+          },
+          "decimals": 0
         },
         "overrides": []
       }
@@ -108,7 +109,8 @@
                 "value": null
               }
             ]
-          }
+          },
+          "decimals": 0
         },
         "overrides": []
       }
