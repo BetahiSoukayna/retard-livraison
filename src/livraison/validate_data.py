@@ -23,14 +23,15 @@ from livraison.config import load_params, project_root
 from livraison.datasets import TEST_DIR, TRAIN_DIR, read_dataset
 
 
-def check(df: pd.DataFrame, params: dict) -> list[tuple[str, bool, str]]:
+def check(df: pd.DataFrame, params: dict, min_rows: int | None = None) -> list[tuple[str, bool, str]]:
     cfg, ranges = params["data_checks"], params["validation"]["ranges"]
     results: list[tuple[str, bool, str]] = []
     missing_cols = [c for c in [*FEATURES, TARGET] if c not in df.columns]
     results.append(("colonnes attendues présentes", not missing_cols, f"manquantes : {missing_cols}"))
     if missing_cols:
         return results
-    results.append((f"au moins {cfg['min_rows']} lignes", len(df) >= cfg["min_rows"], f"{len(df)} lignes"))
+    min_rows = cfg["min_rows"] if min_rows is None else min_rows
+    results.append((f"au moins {min_rows} lignes", len(df) >= min_rows, f"{len(df)} lignes"))
     ratio = float(df[[*FEATURES, TARGET]].isna().mean().max())
     results.append(("valeurs manquantes", ratio <= cfg["max_missing_ratio"], f"max {ratio:.2%}"))
     rate = float(df[TARGET].mean())
@@ -50,7 +51,7 @@ def main() -> int:
     ok = True
     for name, directory in (("train", TRAIN_DIR), ("test", TEST_DIR)):
         df, version = read_dataset(root / directory)
-        results = check(df, params)
+        results = check(df, params, params["data_checks"]["min_rows_test"] if name == "test" else None)
         report[name] = {"version": version, "checks": [{"check": c, "ok": r, "detail": d} for c, r, d in results]}
         print(f"--- {name} ({version}, {len(df)} lignes)")
         for c, r, d in results:

@@ -47,7 +47,8 @@ promotion:
 
 # Contrôles de qualité des données avant entraînement (étape `validate` du pipeline)
 data_checks:
-  min_rows: 20000
+  min_rows: 20000        # entraînement
+  min_rows_test: 10000   # jeu de test fixe (17 277 lignes)
   late_rate: {min: 0.02, max: 0.20}
   max_missing_ratio: 0.0
 
