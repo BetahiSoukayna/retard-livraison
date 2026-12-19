@@ -1,0 +1,120 @@
+schema: '2.0'
+stages:
+  validate:
+    cmd: python -m livraison.validate_data
+    deps:
+    - path: data/test
+      hash: md5
+      md5: 1b101c7a3cce2e8bdbfa6253b1ff1363.dir
+      size: 2010648
+      nfiles: 2
+    - path: data/train
+      hash: md5
+      md5: 2ec937f6faceaead64d94019cdf3a72b.dir
+      size: 3625416
+      nfiles: 2
+    - path: src/livraison/validate_data.py
+      hash: md5
+      md5: 32460a219d61cb46a217c176b489dd8c
+      size: 3159
+    params:
+      params.yaml:
+        data_checks:
+          min_rows: 20000
+          min_rows_test: 10000
+          late_rate:
+            min: 0.02
+            max: 0.2
+          max_missing_ratio: 0.0
+        validation.ranges:
+          product_weight_g:
+            min: 1
+            max: 50000
+          product_length_cm:
+            min: 1
+            max: 200
+          product_height_cm:
+            min: 1
+            max: 200
+          product_width_cm:
+            min: 1
+            max: 200
+          price:
+            min: 0.01
+            max: 20000
+          freight_value:
+            min: 0
+            max: 1000
+          distance_km:
+            min: 0
+            max: 4500
+          purchase_month:
+            min: 1
+            max: 12
+          promised_days:
+            min: 1
+            max: 180
+    outs:
+    - path: reports/data_checks.json
+      hash: md5
+      md5: a339d8a87ddd08965723d3c50cb10b9c
+      size: 3590
+  train:
+    cmd: python -m livraison.train
+    deps:
+    - path: data/test
+      hash: md5
+      md5: 1b101c7a3cce2e8bdbfa6253b1ff1363.dir
+      size: 2010648
+      nfiles: 2
+    - path: data/train
+      hash: md5
+      md5: 2ec937f6faceaead64d94019cdf3a72b.dir
+      size: 3625416
+      nfiles: 2
+    - path: reports/data_checks.json
+      hash: md5
+      md5: a339d8a87ddd08965723d3c50cb10b9c
+      size: 3590
+    - path: src/livraison/features.py
+      hash: md5
+      md5: 4420a77f176cae1e2fef0abd31943ead
+      size: 2230
+    - path: src/livraison/promotion.py
+      hash: md5
+      md5: e4f5a8f2bdb3eab88278402eb67582f8
+      size: 1424
+    - path: src/livraison/train.py
+      hash: md5
+      md5: 5852cbc38e9746e078e2b5d70e47299b
+      size: 12892
+    params:
+      params.yaml:
+        configs:
+          C1:
+            architecture: RandomForestClassifier
+            params:
+              n_estimators: 100
+              max_depth: 5
+          C2:
+            architecture: RandomForestClassifier
+            params:
+              n_estimators: 100
+              max_depth: 8
+        data.val_size: 0.2
+        promotion:
+          min_lift: 1.5
+        seed: 42
+        train:
+          config: C1
+          class_weight: balanced
+    outs:
+    - path: models
+      hash: md5
+      md5: 9348a9428745841b836d921b6bf39215.dir
+      size: 392266
+      nfiles: 5
+    - path: reports/metrics.json
+      hash: md5
+      md5: 13a024d328abd30adee558316cd6ec82
+      size: 188
