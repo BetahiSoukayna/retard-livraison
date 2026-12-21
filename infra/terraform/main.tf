@@ -51,14 +51,14 @@ resource "aws_security_group" "k3s" {
   vpc_id      = aws_vpc.main.id
 
   ingress {
-    description = "HTTP (Traefik -> API, Grafana, MLflow)"
+    description = "HTTP public: Traefik vers API, Grafana, MLflow"
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
   ingress {
-    description = "SSH (clé uniquement ; voir variable ssh_open_for_github_actions)"
+    description = "SSH par cle uniquement (voir ssh_open_for_github_actions)"
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
