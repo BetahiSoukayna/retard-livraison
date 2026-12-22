@@ -1,4 +1,4 @@
 [core]
-    remote = local
-['remote "local"']
-    url = C:/Users/LENNOOVO/dvc-store-retard
+    remote = s3
+['remote "s3"']
+    url = s3://retard-livraison-4fc2a6/dvc
