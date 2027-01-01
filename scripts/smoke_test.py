@@ -46,7 +46,7 @@ def main() -> int:
             status, health = call(base + "/health")
             if status == 200:
                 break
-        except (urllib.error.URLError, OSError):
+        except (urllib.error.URLError, OSError, json.JSONDecodeError):
             pass
         print(f"  attente du service ({i + 1}/{a.retries})…")
         time.sleep(2)
