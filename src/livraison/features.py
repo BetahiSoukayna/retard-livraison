@@ -52,3 +52,40 @@ def build_preprocessor() -> Pipeline:
 
 def to_frame(payload: dict) -> pd.DataFrame:
     return pd.DataFrame([{c: payload[c] for c in FEATURES}])
+
+
+def score_risque_livraison(
+    distance_km: float,
+    promised_days: float,
+    weight_g: float,
+    freight_ratio: float,
+    is_weekend: bool = False,
+) -> float:
+    """Score de risque heuristique, démonstration SonarCloud sans test."""
+    score = 0.0
+    if promised_days <= 0:
+        score += 40.0
+    elif promised_days <= 2:
+        score += 25.0
+    elif promised_days <= 5:
+        score += 10.0
+    vitesse_requise = distance_km / max(promised_days, 1.0)
+    if vitesse_requise > 300:
+        score += 30.0
+    elif vitesse_requise > 150:
+        score += 18.0
+    elif vitesse_requise > 80:
+        score += 8.0
+    if weight_g > 10000:
+        score += 12.0
+    elif weight_g > 5000:
+        score += 6.0
+    if freight_ratio > 0.5:
+        score += 10.0
+    elif freight_ratio < 0.05:
+        score += 5.0
+    if is_weekend:
+        score += 4.0
+    if distance_km > 1500 and promised_days <= 3:
+        score += 10.0
+    return max(0.0, min(100.0, score))
