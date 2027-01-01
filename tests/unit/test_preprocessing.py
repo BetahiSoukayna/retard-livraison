@@ -19,7 +19,7 @@ def test_engineered_features():
     X = pd.DataFrame([{"distance_km": 1000.0, "promised_days": 10, "product_length_cm": 10,
                        "product_height_cm": 20, "product_width_cm": 30, "freight_value": 20.0, "price": 80.0}])
     out = add_engineered_features(X)
-    assert out.loc[0, "km_per_day"] == 101  # démonstration CI rouge, à corriger
+    assert out.loc[0, "km_per_day"] == 100  # démonstration CI : test corrigé
     assert out.loc[0, "volume_cm3"] == 6000
     assert out.loc[0, "freight_ratio"] == 0.25
     assert "km_per_day" not in X.columns  # pas d'effet de bord
