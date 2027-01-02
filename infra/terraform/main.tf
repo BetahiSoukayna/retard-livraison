@@ -113,6 +113,9 @@ resource "aws_instance" "k3s" {
     volume_type = "gp3"
     encrypted   = true
   }
+  lifecycle {
+  ignore_changes = [ami]
+}
   tags = { Name = "${var.project}-k3s" }
 }
 
