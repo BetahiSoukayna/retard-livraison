@@ -220,3 +220,6 @@ infra/terraform/ VPC, Security Group, EC2 k3s, IP fixe, S3, IAM
 monitoring/      Prometheus, alertes, Alertmanager, Grafana
 docs/            architecture, rapport (PDF), captures
 ```
+
+> Démonstration CI/CD du 01/01/2027 : modification du seul README, sans réentraînement ni redéploiement (paths-ignore).
+

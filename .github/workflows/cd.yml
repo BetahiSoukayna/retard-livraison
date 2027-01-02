@@ -33,7 +33,7 @@ concurrency:
   cancel-in-progress: false # ne jamais interrompre un déploiement en cours
 
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/retard-livraison-api
+  IMAGE: ghcr.io/betahisoukayna/retard-livraison-api
   MODELS_S3: s3://${{ vars.DVC_BUCKET }}/registry
 
 jobs:
